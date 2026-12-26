@@ -104,6 +104,7 @@ void LMX2592::load_divider_into_config(double divider) {
     }
     // MASH order 0 is too shit so we dont use it
     config_fields.MASH_ORDER_3b = mash_order;
+    config_fields.PFD_DLY_6b = pfd_delay;
 }
 
 bool LMX2592::set_power_int(uint16_t power) {
@@ -123,8 +124,11 @@ bool LMX2592::set_frequency(double freq_hz) {
     config_fields.PLL_R_8b = 2; // post R = 2
     config_fields.FCAL_HPFD_ADJ_2b = 1; // Fpfd = 100 - 150 MHz
     config_fields.PLL_N_PRE_1b = 0; // divide by two
+    config_fields.VCO_2X_EN_1b = 0; // only the >7100 MHz path turns this back on
+    config_fields.VTUNE_ADJ_2b = 0; // this goes to 3 only if VCO freq >= 6500 MHz
     double pfd_freq = 5 * REF_HZ / 2; // 120 MHz
     double divider;
+    double vco_freq;
     if (freq_hz < VCO_MIN_HZ) { // must use channel divider
         // THIS IS MODIFIED FROM THE DATASHEET!
         const uint16_t datasheet_table_7_4[][8] = {
@@ -169,7 +173,7 @@ bool LMX2592::set_frequency(double freq_hz) {
         }
         if (total_division < 1.0)
             return 0; // valid range not found
-        double vco_freq = total_division * freq_hz;
+        vco_freq = total_division * freq_hz;
         divider = vco_freq / (2 * pfd_freq); // 2 is from the prescaler
 
         // enable channel divider
@@ -213,6 +217,11 @@ bool LMX2592::set_frequency(double freq_hz) {
         // select VCO mux
         config_fields.OUTA_MUX_2b = 1;
         config_fields.OUTB_MUX_2b = 1;
+        vco_freq = freq_hz;
+    }
+
+    if (vco_freq >= 6'500'000'000) {
+        config_fields.VTUNE_ADJ_2b = 3; // trust in the datasheet
     }
     
 
@@ -283,7 +292,7 @@ bool LMX2592::is_locked() {
     spi_read_blocking(SPI_PORT, 0, read_contents, 2);
     gpio_put(GPIO_SPI_LMX_CS, 1);
     // we look for rb_LD_VTUNE register (bits 10:9 of R68)
-    uint16_t rb_LD_VTUNE = (read_contents[0] >> 1) % 0b11;
+    uint16_t rb_LD_VTUNE = (read_contents[0] >> 1) & 0b11;
 
     return rb_LD_VTUNE == 2;
 }

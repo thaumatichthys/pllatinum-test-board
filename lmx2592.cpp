@@ -196,12 +196,14 @@ bool LMX2592::set_frequency(double freq_hz) {
         if (freq_hz < VCO_MAX_HZ) {
             // can use fundamental
             divider = freq_hz / (2 * pfd_freq); // 2 is from the prescaler
+            vco_freq = freq_hz;
         }
         else {
             // must use doubler
             config_fields.VCO_2X_EN_1b = 1; // enable vco doubler
             config_fields.PLL_N_PRE_1b = 1; // with doubler, must also set PLL N prescaler to 4
             divider = freq_hz / (4 * pfd_freq); // 4 is from prescaler
+            vco_freq = freq_hz / 2;
         }
         // disable channel divider
         config_fields.CHDIV_EN_1b = 0;
@@ -217,7 +219,6 @@ bool LMX2592::set_frequency(double freq_hz) {
         // select VCO mux
         config_fields.OUTA_MUX_2b = 1;
         config_fields.OUTB_MUX_2b = 1;
-        vco_freq = freq_hz;
     }
 
     if (vco_freq >= 6'500'000'000) {
